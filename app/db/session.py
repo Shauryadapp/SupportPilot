@@ -24,10 +24,9 @@ async def tenant_session(tenant_id: uuid.UUID) -> AsyncIterator[AsyncSession]:
     cannot leak into the next request that reuses this pooled connection.
     Commits on success, rolls back on error.
     """
-    async with SessionLocal() as session:
-        async with session.begin():
-            await session.execute(
-                text("SELECT set_config('app.tenant_id', :tid, true)"),
-                {"tid": str(tenant_id)},
-            )
-            yield session
+    async with SessionLocal() as session, session.begin():
+        await session.execute(
+            text("SELECT set_config('app.tenant_id', :tid, true)"),
+            {"tid": str(tenant_id)},
+        )
+        yield session
