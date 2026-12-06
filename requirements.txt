@@ -4,3 +4,6 @@ sqlalchemy[asyncio]>=2.0
 asyncpg
 alembic
 pydantic-settings
+argon2-cffi
+PyJWT
+email-validator
