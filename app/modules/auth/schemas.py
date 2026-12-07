@@ -21,3 +21,20 @@ class SignupResponse(BaseModel):
     email: EmailStr
     access_token: str
     token_type: str = "bearer"
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+    # The workspace to sign in to, e.g. "acme-support"
+    tenant_slug: str = Field(min_length=1, max_length=63)
+
+
+class LoginResponse(BaseModel):
+    user_id: uuid.UUID
+    tenant_id: uuid.UUID
+    role: str
+    access_token: str
+    token_type: str = "bearer"
