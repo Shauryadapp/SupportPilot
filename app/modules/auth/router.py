@@ -1,9 +1,16 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.modules.auth.schemas import SignupRequest, SignupResponse
+from app.modules.auth.schemas import (
+    LoginRequest,
+    LoginResponse,
+    SignupRequest,
+    SignupResponse,
+)
 from app.modules.auth.service import (
     EmailTakenError,
+    InvalidCredentialsError,
     SlugTakenError,
+    authenticate,
     register_tenant_owner,
 )
 
@@ -29,5 +36,27 @@ async def signup(body: SignupRequest) -> SignupResponse:
         user_id=result.user_id,
         tenant_id=result.tenant_id,
         email=result.email,
+        access_token=result.access_token,
+    )
+
+
+@router.post("/login", response_model=LoginResponse)
+async def login(body: LoginRequest) -> LoginResponse:
+    try:
+        result = await authenticate(
+            email=body.email,
+            password=body.password,
+            tenant_slug=body.tenant_slug,
+        )
+    except InvalidCredentialsError:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "Invalid email, password or workspace",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return LoginResponse(
+        user_id=result.user_id,
+        tenant_id=result.tenant_id,
+        role=result.role,
         access_token=result.access_token,
     )
