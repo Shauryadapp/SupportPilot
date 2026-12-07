@@ -16,17 +16,24 @@ engine = create_async_engine(settings.database_url, **_engine_kwargs)
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 
+async def set_tenant_context(session: AsyncSession, tenant_id: uuid.UUID) -> None:
+    """Tell PostgreSQL which tenant the current transaction belongs to.
+
+    set_config(..., true) is transaction-local (like SET LOCAL), so the tenant
+    cannot leak into the next request that reuses this pooled connection.
+    """
+    await session.execute(
+        text("SELECT set_config('app.tenant_id', :tid, true)"),
+        {"tid": str(tenant_id)},
+    )
+
+
 @asynccontextmanager
 async def tenant_session(tenant_id: uuid.UUID) -> AsyncIterator[AsyncSession]:
     """Open a transaction scoped to one tenant.
 
-    set_config(..., true) is transaction-local (like SET LOCAL), so the tenant
-    cannot leak into the next request that reuses this pooled connection.
     Commits on success, rolls back on error.
     """
     async with SessionLocal() as session, session.begin():
-        await session.execute(
-            text("SELECT set_config('app.tenant_id', :tid, true)"),
-            {"tid": str(tenant_id)},
-        )
+        await set_tenant_context(session, tenant_id)
         yield session

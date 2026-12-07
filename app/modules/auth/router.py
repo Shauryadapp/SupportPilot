@@ -1,0 +1,33 @@
+from fastapi import APIRouter, HTTPException, status
+
+from app.modules.auth.schemas import SignupRequest, SignupResponse
+from app.modules.auth.service import (
+    EmailTakenError,
+    SlugTakenError,
+    register_tenant_owner,
+)
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post(
+    "/signup", response_model=SignupResponse, status_code=status.HTTP_201_CREATED
+)
+async def signup(body: SignupRequest) -> SignupResponse:
+    try:
+        result = await register_tenant_owner(
+            email=body.email,
+            password=body.password,
+            tenant_name=body.tenant_name,
+            tenant_slug=body.tenant_slug,
+        )
+    except EmailTakenError:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email is already registered")
+    except SlugTakenError:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Workspace URL is already taken")
+    return SignupResponse(
+        user_id=result.user_id,
+        tenant_id=result.tenant_id,
+        email=result.email,
+        access_token=result.access_token,
+    )

@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.core.config import DEFAULT_JWT_SECRET, settings
+from app.modules.auth.router import router as auth_router
 
 
 @asynccontextmanager
@@ -22,6 +23,8 @@ def create_app() -> FastAPI:
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    app.include_router(auth_router, prefix="/api/v1")
 
     return app
 
