@@ -21,6 +21,7 @@ Companies sign up, upload their documentation, and embed a chat widget on their 
 - [How multi-tenancy works](#how-multi-tenancy-works)
 - [Project structure](#project-structure)
 - [Getting started](#getting-started)
+- [API overview](#api-overview)
 - [Running the tests](#running-the-tests)
 - [CI pipeline](#ci-pipeline)
 - [Configuration](#configuration)
@@ -50,7 +51,10 @@ SupportPilot is a capstone project designed to demonstrate end-to-end engineerin
 | CI pipeline (lint, migrate, test, build, vulnerability scan) | Done |
 | Runnable FastAPI app with a `/health` endpoint | Done |
 | Signup, login, JWT auth, API keys | Planned (Phase 2) |
+| Workspace-scoped login with JWT | Done |
+| "Current user" dependency and protected endpoints | Planned (Phase 2) |
 | Tickets API | Planned (Phase 2) |
+| API keys for the chat widget | Planned (Phase 2) |
 | Document ingestion and RAG answers | Planned (Phase 3) |
 | Real-time chat and human handoff (WebSockets) | Planned (Phase 4) |
 | Event-driven services (message queue, workers) | Planned (Phase 5) |
@@ -91,6 +95,7 @@ Only the database layer, migrations, and tests are implemented today.
 | Database | PostgreSQL 16, SQLAlchemy 2.0 (async), asyncpg | pgvector |
 | Migrations | Alembic | |
 | Config | pydantic-settings | |
+| Auth | Argon2 password hashing, PyJWT | API keys |
 | Testing | pytest, pytest-asyncio, pytest-cov | k6 load tests |
 | Code quality | Ruff (lint and format) | pre-commit hooks |
 | Containers | Docker | docker-compose, Kubernetes manifests |
@@ -135,9 +140,12 @@ supportpilot/
 │   ├── main.py                  # FastAPI app (health endpoint for now)
 │   ├── core/
 │   │   └── config.py            # Settings loaded from environment variables
+│   │   └── security.py          # Argon2 hashing and JWT helpers
 │   ├── db/
 │   │   └── session.py           # Engine, session factory, tenant_session()
 │   └── models.py                # SQLAlchemy models
+│   └── modules/
+│       └── auth/                # schemas, service, router (signup, login)
 ├── migrations/
 │   ├── env.py                   # Alembic async environment
 │   └── versions/
@@ -237,6 +245,26 @@ uvicorn app.main:app --reload
 
 Open <http://localhost:8000/health> to see `{"status": "ok"}`, and <http://localhost:8000/docs> for the interactive API documentation.
 
+## API overview
+ 
+With the server running (see [Getting started](#getting-started)), the interactive docs are at <http://127.0.0.1:8000/docs>.
+ 
+| Method | Path | Description |
+|---|---|---|
+| GET | `/health` | Liveness check |
+| POST | `/api/v1/auth/signup` | Create a user, a workspace and an owner membership. Returns a JWT. |
+| POST | `/api/v1/auth/login` | Sign in to a workspace with email, password and workspace slug. Returns a JWT. |
+ 
+Example:
+ 
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/auth/signup \
+  -H "Content-Type: application/json" \
+  -d '{"email":"owner@example.com","password":"a-good-password","tenant_name":"Acme Support","tenant_slug":"acme-support"}'
+```
+ 
+Login failures always return the same `401` message, whatever part was wrong.
+
 ## Running the tests
 
 ```bash
@@ -291,6 +319,7 @@ Significant decisions are recorded as ADRs in [`docs/adr/`](docs/adr/).
 | ADR | Decision |
 |---|---|
 | [0001](docs/adr/0001-multi-tenancy.md) | Shared database and schema with `tenant_id` plus PostgreSQL Row-Level Security |
+| [0002](docs/adr/0002-login-requires-workspace.md) | Login is scoped to a workspace slug |
 
 ## Roadmap
 
