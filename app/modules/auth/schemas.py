@@ -38,3 +38,12 @@ class LoginResponse(BaseModel):
     role: str
     access_token: str
     token_type: str = "bearer"
+
+
+class MeResponse(BaseModel):
+    user_id: uuid.UUID
+    email: EmailStr
+    tenant_id: uuid.UUID
+    tenant_name: str
+    tenant_slug: str
+    role: str

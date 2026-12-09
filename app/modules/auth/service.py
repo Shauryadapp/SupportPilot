@@ -5,7 +5,12 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import (
+    TokenData,
+    create_access_token,
+    hash_password,
+    verify_password,
+)
 from app.db.session import SessionLocal, set_tenant_context, tenant_session
 from app.models import Membership, Role, Tenant, User
 
@@ -112,4 +117,40 @@ async def authenticate(*, email: str, password: str, tenant_slug: str) -> LoginR
         tenant_id=tenant.id,
         role=membership.role.value,
         access_token=token,
+    )
+
+
+@dataclass(frozen=True)
+class Profile:
+    user_id: uuid.UUID
+    email: str
+    tenant_id: uuid.UUID
+    tenant_name: str
+    tenant_slug: str
+    role: str
+
+
+async def get_profile(token: TokenData) -> Profile:
+    """Load the signed-in user's profile, re-checking that they still belong.
+
+    A valid signature is not enough: the membership must still exist, and the role
+    reported is the one stored now, not the one frozen into the token.
+    """
+    async with tenant_session(token.tenant_id) as session:
+        membership = await session.scalar(
+            select(Membership).where(Membership.user_id == token.user_id)
+        )
+        user = await session.get(User, token.user_id)
+        tenant = await session.get(Tenant, token.tenant_id)
+
+    if membership is None or user is None or tenant is None:
+        raise InvalidCredentialsError
+
+    return Profile(
+        user_id=user.id,
+        email=user.email,
+        tenant_id=tenant.id,
+        tenant_name=tenant.name,
+        tenant_slug=tenant.slug,
+        role=membership.role.value,
     )

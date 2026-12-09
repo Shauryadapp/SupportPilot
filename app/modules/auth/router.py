@@ -1,8 +1,10 @@
 from fastapi import APIRouter, HTTPException, status
 
+from app.modules.auth.dependencies import CurrentUser
 from app.modules.auth.schemas import (
     LoginRequest,
     LoginResponse,
+    MeResponse,
     SignupRequest,
     SignupResponse,
 )
@@ -11,6 +13,7 @@ from app.modules.auth.service import (
     InvalidCredentialsError,
     SlugTakenError,
     authenticate,
+    get_profile,
     register_tenant_owner,
 )
 
@@ -59,4 +62,25 @@ async def login(body: LoginRequest) -> LoginResponse:
         tenant_id=result.tenant_id,
         role=result.role,
         access_token=result.access_token,
+    )
+
+
+@router.get("/me", response_model=MeResponse)
+async def me(user: CurrentUser) -> MeResponse:
+    """Who am I, and which workspace am I signed in to?"""
+    try:
+        profile = await get_profile(user)
+    except InvalidCredentialsError:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return MeResponse(
+        user_id=profile.user_id,
+        email=profile.email,
+        tenant_id=profile.tenant_id,
+        tenant_name=profile.tenant_name,
+        tenant_slug=profile.tenant_slug,
+        role=profile.role,
     )
