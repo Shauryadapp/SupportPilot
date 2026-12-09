@@ -50,9 +50,9 @@ SupportPilot is a capstone project designed to demonstrate end-to-end engineerin
 | Database migrations with Alembic | Done |
 | CI pipeline (lint, migrate, test, build, vulnerability scan) | Done |
 | Runnable FastAPI app with a `/health` endpoint | Done |
-| Signup, login, JWT auth, API keys | Planned (Phase 2) |
+| Signup (user, workspace, owner membership) | Done |
 | Workspace-scoped login with JWT | Done |
-| "Current user" dependency and protected endpoints | Planned (Phase 2) |
+| Current-user dependency, role checks and `GET /auth/me` | Done |
 | Tickets API | Planned (Phase 2) |
 | API keys for the chat widget | Planned (Phase 2) |
 | Document ingestion and RAG answers | Planned (Phase 3) |
@@ -151,8 +151,12 @@ supportpilot/
 │   └── versions/
 │       └── 0001_initial_schema_with_rls.py
 ├── tests/
-│   ├── test_health.py           # Health endpoint test
-│   └── test_tenant_isolation.py # Proves tenant isolation
+│   ├── test_tenant_isolation.py # Proves tenant isolation
+│   ├── test_security.py         # Hashing and token tests
+│   ├── test_signup.py
+│   ├── test_login.py
+│   ├── test_current_user.py
+│   └── test_health.py
 ├── docs/adr/
 │   └── 0001-multi-tenancy.md    # Architecture decision record
 ├── .github/workflows/ci.yml     # CI pipeline
