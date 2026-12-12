@@ -53,8 +53,8 @@ SupportPilot is a capstone project designed to demonstrate end-to-end engineerin
 | Signup (user, workspace, owner membership) | Done |
 | Workspace-scoped login with JWT | Done |
 | Current-user dependency, role checks and `GET /auth/me` | Done |
-| Tickets API | Planned (Phase 2) |
-| API keys for the chat widget | Planned (Phase 2) |
+| Tickets API: create, list (pagination, status filter), update, delete with roles | Done |
+| API keys for the chat widget | Planned (Phase 4) |
 | Document ingestion and RAG answers | Planned (Phase 3) |
 | Real-time chat and human handoff (WebSockets) | Planned (Phase 4) |
 | Event-driven services (message queue, workers) | Planned (Phase 5) |
@@ -258,7 +258,13 @@ With the server running (see [Getting started](#getting-started)), the interacti
 | GET | `/health` | Liveness check |
 | POST | `/api/v1/auth/signup` | Create a user, a workspace and an owner membership. Returns a JWT. |
 | POST | `/api/v1/auth/login` | Sign in to a workspace with email, password and workspace slug. Returns a JWT. |
- 
+| GET | `/api/v1/auth/me` | Profile of the signed-in user and workspace. Requires `Authorization: Bearer <token>`. |
+| POST | `/api/v1/tickets` | Create a ticket in your workspace. |
+| GET | `/api/v1/tickets` | List tickets. Query: `status`, `limit` (1-100), `offset`. Newest first. |
+| GET | `/api/v1/tickets/{id}` | Get one ticket. |
+| PATCH | `/api/v1/tickets/{id}` | Update subject, body, status or assignee. Only sent fields change. |
+| DELETE | `/api/v1/tickets/{id}` | Delete a ticket. Owners and admins only. |
+
 Example:
  
 ```bash
@@ -267,7 +273,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/auth/signup \
   -d '{"email":"owner@example.com","password":"a-good-password","tenant_name":"Acme Support","tenant_slug":"acme-support"}'
 ```
  
-Login failures always return the same `401` message, whatever part was wrong.
+Login failures always return the same `401` message, whatever part was wrong. A ticket that belongs to another workspace returns `404`, exactly as if it did not exist.
 
 ## Running the tests
 
@@ -324,11 +330,12 @@ Significant decisions are recorded as ADRs in [`docs/adr/`](docs/adr/).
 |---|---|
 | [0001](docs/adr/0001-multi-tenancy.md) | Shared database and schema with `tenant_id` plus PostgreSQL Row-Level Security |
 | [0002](docs/adr/0002-login-requires-workspace.md) | Login is scoped to a workspace slug |
+| [0003](docs/adr/0003-verify-membership-on-every-request.md) | Membership and role are verified in the database on every request |
 
 ## Roadmap
 
 - [x] **Phase 1: Foundation.** Data model, Alembic migration, Row-Level Security, tenant-scoped sessions, isolation tests, CI pipeline, runnable FastAPI skeleton with `/health`
-- [ ] **Phase 2: Auth and tickets.** Signup (user, tenant, owner membership), login, JWT, tenant resolution from the token, API keys for the widget, tickets CRUD
+- [x] **Phase 2: Auth and tickets.** Signup (user, tenant, owner membership), login, JWT, tenant resolution from the token, API keys for the widget, tickets CRUD
 - [ ] **Phase 3: AI.** Document upload, chunking, embeddings with pgvector, retrieval, LLM answers with per-tenant isolation
 - [ ] **Phase 4: Real-time.** WebSocket chat, Redis pub/sub, human agent handoff
 - [ ] **Phase 5: Event-driven architecture.** Message queue, ingestion workers, extraction of services where justified
