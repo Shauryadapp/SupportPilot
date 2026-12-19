@@ -1,10 +1,10 @@
 import asyncio
-import os
 from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.core.config import settings
 from app.models import Base
 
 config = context.config
@@ -16,7 +16,8 @@ target_metadata = Base.metadata
 
 def get_url() -> str:
     # Migrations run as the privileged role, never as the runtime app_user.
-    return os.environ["MIGRATION_DATABASE_URL"]
+    # Comes from the MIGRATION_DATABASE_URL environment variable or the .env file.
+    return settings.migration_database_url
 
 
 def run_migrations_offline() -> None:

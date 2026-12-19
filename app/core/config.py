@@ -11,6 +11,10 @@ class Settings(BaseSettings):
 
     # Runtime connection (limited role, subject to row-level security)
     database_url: str = "postgresql+asyncpg://app_user:app_user@localhost:5432/app"
+    # Privileged connection used only by Alembic migrations (owns the tables)
+    migration_database_url: str = (
+        "postgresql+asyncpg://postgres:postgres@localhost:5432/app"
+    )
     # Set TESTING=true so each test gets fresh connections (no cross-loop pooling)
     testing: bool = False
 
