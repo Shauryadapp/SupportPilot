@@ -55,7 +55,8 @@ SupportPilot is a capstone project designed to demonstrate end-to-end engineerin
 | Current-user dependency, role checks and `GET /auth/me` | Done |
 | Tickets API: create, list (pagination, status filter), update, delete with roles | Done |
 | API keys for the chat widget | Planned (Phase 4) |
-| Document ingestion and RAG answers | Planned (Phase 3) |
+| Document upload (.txt, .md, .pdf), text extraction, chunking, embeddings, background ingestion | Done |
+| Similarity search and AI answers with sources (`/ask`) | Planned (Phase 3) |
 | Real-time chat and human handoff (WebSockets) | Planned (Phase 4) |
 | Event-driven services (message queue, workers) | Planned (Phase 5) |
 | Stripe subscriptions and usage metering | Planned (Phase 6) |
@@ -102,7 +103,7 @@ Only the database layer, migrations, and tests are implemented today.
 | CI/CD | GitHub Actions, Trivy image scanning | Staging and production deploys |
 | Cache and realtime | | Redis, WebSockets |
 | Messaging | | RabbitMQ or Redis Streams |
-| AI | | Embeddings, LLM API, RAG |
+| AI | pypdf, Gemini embeddings (or an offline fake for tests) | LLM answers, RAG |
 | Payments | | Stripe (test mode) |
 | Cloud and IaC | | AWS, Terraform |
 | Observability | | OpenTelemetry, Prometheus, Grafana, Sentry |
@@ -146,7 +147,8 @@ supportpilot/
 │   ├── models.py                # SQLAlchemy models
 │   └── modules/
 │       ├── auth/                # schemas, service, router, dependencies
-│       └── tickets/             # schemas, service, router
+│       ├── tickets/             # schemas, service, router
+│       └── documents/           # extract, chunking, embeddings, service, router
 ├── migrations/
 │   ├── env.py                   # Alembic async environment
 │   └── versions/
@@ -158,6 +160,12 @@ supportpilot/
 │   ├── test_login.py
 │   ├── test_current_user.py
 │   ├── test_tickets.py
+│   ├── test_documents.py
+│   ├── test_chunking.py
+│   ├── test_extract.py
+│   ├── test_embeddings.py
+│   ├── test_vector_storage.py
+│   ├── test_startup_checks.py
 │   ├── helpers.py               # shared test helpers
 │   └── test_health.py
 ├── scripts/
@@ -265,6 +273,10 @@ With the server running (see [Getting started](#getting-started)), the interacti
 | GET | `/api/v1/tickets/{id}` | Get one ticket. |
 | PATCH | `/api/v1/tickets/{id}` | Update subject, body, status or assignee. Only sent fields change. |
 | DELETE | `/api/v1/tickets/{id}` | Delete a ticket. Owners and admins only. |
+| POST | `/api/v1/documents` | Upload a `.txt`, `.md` or `.pdf` file (multipart field `file`). Returns `202`; processing continues in the background. Owners and admins only. |
+| GET | `/api/v1/documents` | List documents with their status (`pending`, `processing`, `ready`, `failed`). |
+| GET | `/api/v1/documents/{id}` | One document. Poll this until `ready` or `failed`. |
+| DELETE | `/api/v1/documents/{id}` | Delete a document and its chunks. Owners and admins only. |
 
 Example:
 
@@ -334,6 +346,8 @@ Migrations run as the privileged role while the tests run as `app_user`, so the 
 |---|---|---|
 | `DATABASE_URL` | App and tests | Runtime connection as `app_user`. Row-Level Security applies. |
 | `MIGRATION_DATABASE_URL` | Alembic only | Privileged connection that owns the tables and runs migrations. Defaults to a local Docker setup. |
+| `EMBEDDING_PROVIDER` | App | `fake` (offline, default) or `gemini`. Production refuses `fake`. |
+| `GEMINI_API_KEY` | App | Required when the provider is `gemini`. Get a free key in Google AI Studio and keep it in `.env` only. |
 | `TESTING` | App and tests | Set to `true` to disable connection pooling so each test gets fresh connections. |
 
 Never commit a real `.env` file. It is listed in `.gitignore`.
@@ -347,12 +361,13 @@ Significant decisions are recorded as ADRs in [`docs/adr/`](docs/adr/).
 | [0001](docs/adr/0001-multi-tenancy.md) | Shared database and schema with `tenant_id` plus PostgreSQL Row-Level Security |
 | [0002](docs/adr/0002-login-requires-workspace.md) | Login is scoped to a workspace slug |
 | [0003](docs/adr/0003-verify-membership-on-every-request.md) | Membership and role are verified in the database on every request |
+| [0004](docs/adr/0004-embedding-provider-interface-and-background-ingestion.md) | Embedding provider interface with an offline fake, and background ingestion |
 
 ## Roadmap
 
 - [x] **Phase 1: Foundation.** Data model, Alembic migration, Row-Level Security, tenant-scoped sessions, isolation tests, CI pipeline, runnable FastAPI skeleton with `/health`
 - [x] **Phase 2: Auth and tickets.** Signup, login, database-verified membership and roles, workspace-scoped tickets CRUD with pagination and filtering
-- [ ] **Phase 3: AI.** Document upload, chunking, embeddings with pgvector, retrieval, LLM answers with per-tenant isolation
+- [ ] **Phase 3: AI.** Done: document upload, extraction, chunking, embeddings and background ingestion. Remaining: similarity search, LLM answers with sources, "I don't know" handling
 - [ ] **Phase 4: Real-time.** WebSocket chat, Redis pub/sub, human agent handoff, API keys for the chat widget
 - [ ] **Phase 5: Event-driven architecture.** Message queue, ingestion workers, extraction of services where justified
 - [ ] **Phase 6: Billing.** Stripe subscriptions and AI usage metering
