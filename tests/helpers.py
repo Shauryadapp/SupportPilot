@@ -4,7 +4,7 @@ from httpx import AsyncClient
 
 from app.core.security import create_access_token
 from app.db.session import SessionLocal, tenant_session
-from app.models import Membership, Role, User
+from app.models import Membership, Role, Tenant, User
 
 
 def bearer(token: str) -> dict[str, str]:
@@ -46,3 +46,11 @@ async def add_member(tenant_id: uuid.UUID | str, role: Role) -> dict:
         "user_id": user_id,
         "token": create_access_token(user_id, tenant_id, role.value),
     }
+
+
+async def make_tenant(name: str = "t") -> uuid.UUID:
+    """Create a bare tenant (no users) and return its id."""
+    async with SessionLocal() as session, session.begin():
+        tenant = Tenant(name=name, slug=f"{name}-{uuid.uuid4().hex[:10]}")
+        session.add(tenant)
+    return tenant.id
