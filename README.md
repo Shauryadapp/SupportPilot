@@ -137,15 +137,16 @@ Full reasoning and rejected alternatives are in [ADR 0001](docs/adr/0001-multi-t
 ```
 supportpilot/
 ├── app/
-│   ├── main.py                  # FastAPI app (health endpoint for now)
+│   ├── main.py                  # FastAPI app and router wiring
 │   ├── core/
-│   │   └── config.py            # Settings loaded from environment variables
+│   │   ├── config.py            # Settings loaded from environment variables
 │   │   └── security.py          # Argon2 hashing and JWT helpers
 │   ├── db/
-│   │   └── session.py           # Engine, session factory, tenant_session()
-│   └── models.py                # SQLAlchemy models
+│   │   └── session.py           # Engine, sessions, tenant_session()
+│   ├── models.py                # SQLAlchemy models
 │   └── modules/
-│       └── auth/                # schemas, service, router (signup, login)
+│       ├── auth/                # schemas, service, router, dependencies
+│       └── tickets/             # schemas, service, router
 ├── migrations/
 │   ├── env.py                   # Alembic async environment
 │   └── versions/
@@ -156,15 +157,16 @@ supportpilot/
 │   ├── test_signup.py
 │   ├── test_login.py
 │   ├── test_current_user.py
+│   ├── test_tickets.py
+│   ├── helpers.py               # shared test helpers
 │   └── test_health.py
-├── docs/adr/
-│   └── 0001-multi-tenancy.md    # Architecture decision record
+├── scripts/
+│   └── smoke_test.py            # End-to-end check against a running server
+├── docs/adr/                    # Architecture decision records
 ├── .github/workflows/ci.yml     # CI pipeline
 ├── alembic.ini
 ├── pytest.ini
 ├── Dockerfile
-├── .gitignore
-├── LICENSE
 ├── requirements.txt
 ├── requirements-dev.txt
 └── .env.example
@@ -207,31 +209,30 @@ pip install -r requirements.txt -r requirements-dev.txt
 ### 2. Start PostgreSQL
 
 ```bash
-docker run -d --name sp-db -p 5432:5432 \
-  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=app postgres:16
+docker run -d --name sp-db -p 5432:5432 -v sp-data:/var/lib/postgresql/data \
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=app pgvector/pgvector:pg16
 ```
 
 Wait a few seconds for the database to accept connections.
 
-### 3. Set environment variables
+### 3. Configure the environment
 
-Two database URLs are used on purpose. See [Configuration](#configuration).
+Settings are read from a `.env` file (git-ignored) in the project root. Copy the example once:
 
 ```bash
 # macOS / Linux
-export MIGRATION_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/app
-export DATABASE_URL=postgresql+asyncpg://app_user:app_user@localhost:5432/app
-export TESTING=true
+cp .env.example .env
 ```
 
 ```powershell
 # Windows (PowerShell)
-$env:MIGRATION_DATABASE_URL="postgresql+asyncpg://postgres:postgres@localhost:5432/app"
-$env:DATABASE_URL="postgresql+asyncpg://app_user:app_user@localhost:5432/app"
-$env:TESTING="true"
+Copy-Item .env.example .env
 ```
 
-You can also copy `.env.example` to `.env` for the application settings. Alembic reads `MIGRATION_DATABASE_URL` from the real environment, so export that one in your shell.
+Two database URLs are used on purpose. See [Configuration](#configuration). The defaults in
+`.env.example` match the Docker command above, so you normally only need to change
+`JWT_SECRET`. Variables exported in your shell take priority over `.env`, which is how CI
+supplies its own values.
 
 ### 4. Create the schema
 
@@ -250,9 +251,9 @@ uvicorn app.main:app --reload
 Open <http://localhost:8000/health> to see `{"status": "ok"}`, and <http://localhost:8000/docs> for the interactive API documentation.
 
 ## API overview
- 
+
 With the server running (see [Getting started](#getting-started)), the interactive docs are at <http://127.0.0.1:8000/docs>.
- 
+
 | Method | Path | Description |
 |---|---|---|
 | GET | `/health` | Liveness check |
@@ -266,13 +267,13 @@ With the server running (see [Getting started](#getting-started)), the interacti
 | DELETE | `/api/v1/tickets/{id}` | Delete a ticket. Owners and admins only. |
 
 Example:
- 
+
 ```bash
 curl -X POST http://127.0.0.1:8000/api/v1/auth/signup \
   -H "Content-Type: application/json" \
   -d '{"email":"owner@example.com","password":"a-good-password","tenant_name":"Acme Support","tenant_slug":"acme-support"}'
 ```
- 
+
 Login failures always return the same `401` message, whatever part was wrong. A ticket that belongs to another workspace returns `404`, exactly as if it did not exist.
 
 ## Running the tests
@@ -301,6 +302,21 @@ ruff check .
 ruff format --check .
 ```
 
+### Smoke test against a running server
+
+`scripts/smoke_test.py` walks through every API against a live server: signup, login,
+the current-user endpoint, the full ticket life cycle, and a check that one workspace
+cannot read, edit or delete another workspace's tickets. It creates throwaway
+workspaces with random names, so it is safe to run repeatedly.
+
+```bash
+uvicorn app.main:app --reload                       # terminal 1
+python scripts/smoke_test.py                        # terminal 2
+python scripts/smoke_test.py https://your-app.onrender.com   # against a deployment
+```
+
+It prints PASS or FAIL for each check and exits with a non-zero code if anything fails.
+
 ## CI pipeline
 
 Defined in `.github/workflows/ci.yml` and run on every push to `main` and every pull request.
@@ -317,7 +333,7 @@ Migrations run as the privileged role while the tests run as `app_user`, so the 
 | Variable | Used by | Purpose |
 |---|---|---|
 | `DATABASE_URL` | App and tests | Runtime connection as `app_user`. Row-Level Security applies. |
-| `MIGRATION_DATABASE_URL` | Alembic only | Privileged connection that owns the tables and runs migrations. |
+| `MIGRATION_DATABASE_URL` | Alembic only | Privileged connection that owns the tables and runs migrations. Defaults to a local Docker setup. |
 | `TESTING` | App and tests | Set to `true` to disable connection pooling so each test gets fresh connections. |
 
 Never commit a real `.env` file. It is listed in `.gitignore`.
@@ -335,9 +351,9 @@ Significant decisions are recorded as ADRs in [`docs/adr/`](docs/adr/).
 ## Roadmap
 
 - [x] **Phase 1: Foundation.** Data model, Alembic migration, Row-Level Security, tenant-scoped sessions, isolation tests, CI pipeline, runnable FastAPI skeleton with `/health`
-- [x] **Phase 2: Auth and tickets.** Signup (user, tenant, owner membership), login, JWT, tenant resolution from the token, API keys for the widget, tickets CRUD
+- [x] **Phase 2: Auth and tickets.** Signup, login, database-verified membership and roles, workspace-scoped tickets CRUD with pagination and filtering
 - [ ] **Phase 3: AI.** Document upload, chunking, embeddings with pgvector, retrieval, LLM answers with per-tenant isolation
-- [ ] **Phase 4: Real-time.** WebSocket chat, Redis pub/sub, human agent handoff
+- [ ] **Phase 4: Real-time.** WebSocket chat, Redis pub/sub, human agent handoff, API keys for the chat widget
 - [ ] **Phase 5: Event-driven architecture.** Message queue, ingestion workers, extraction of services where justified
 - [ ] **Phase 6: Billing.** Stripe subscriptions and AI usage metering
 - [ ] **Phase 7: Cloud and DevOps.** Docker Compose, Kubernetes manifests, Terraform for AWS, staging and production deploys through GitHub Actions
@@ -363,7 +379,7 @@ Free tiers on hosting platforms have limits such as sleeping services and expiri
 | Problem | Likely cause and fix |
 |---|---|
 | `pytest` cannot connect to the database | The container is still starting, or the environment variables were not set in the current terminal. |
-| `KeyError: MIGRATION_DATABASE_URL` when running Alembic | Export `MIGRATION_DATABASE_URL` in the same terminal. |
+| `KeyError` or connection errors when running Alembic | Create the `.env` file (see Getting started, step 3) and make sure the database container is running. |
 | Tests pass but isolation seems missing | Tests must connect as `app_user`. Superusers bypass Row-Level Security. |
 | `role "app_user" does not exist` | Run `alembic upgrade head` first. The migration creates it. |
 | Port 5432 already in use | Another PostgreSQL instance is running. Stop it, or map the container to another port such as `-p 5433:5432` and update the URLs. |
@@ -379,6 +395,6 @@ MIT. See [LICENSE](LICENSE).
 
 ---
 
-Built by [Shauryadapp](https://github.com/Shauryadapp). 
+Built by [Shauryadapp](https://github.com/Shauryadapp).
 
 Linkedin [ShauryaPathak](www.linkedin.com/in/shauryaaaapathak)
