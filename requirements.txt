@@ -8,3 +8,6 @@ argon2-cffi
 PyJWT
 email-validator
 pgvector
+pypdf
+python-multipart
+google-genai
