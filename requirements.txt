@@ -7,3 +7,4 @@ pydantic-settings
 argon2-cffi
 PyJWT
 email-validator
+pgvector
