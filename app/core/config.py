@@ -27,6 +27,15 @@ class Settings(BaseSettings):
     max_chunks_per_document: int = 500
     max_documents_per_tenant: int = 50
 
+    # Answers (retrieval + LLM)
+    llm_provider: str = "fake"  # "fake" (offline, for tests/dev) or "gemini"
+    gemini_llm_model: str = ""  # copy a model id from Google AI Studio
+    retrieval_top_k: int = 5
+    # Chunks scoring below this cosine similarity are ignored. Tune it with real data.
+    min_similarity: float = 0.0
+    # Search and ask requests allowed per workspace per minute (protects API quota).
+    ai_requests_per_minute: int = 20
+
     # Authentication
     jwt_secret: str = DEFAULT_JWT_SECRET
     jwt_algorithm: str = "HS256"
