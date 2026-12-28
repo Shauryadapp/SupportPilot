@@ -9,6 +9,7 @@ prints PASS or FAIL for each check. The exit code is 0 only if everything passed
 """
 
 import sys
+import time
 import uuid
 
 import httpx
@@ -193,6 +194,87 @@ def run_checks(client: httpx.Client) -> None:
     check(
         "tickets: deleted ticket is 404",
         client.get(url, headers=auth(token)).status_code == 404,
+    )
+
+    run_knowledge_checks(client, token, bob_token)
+
+
+def run_knowledge_checks(client: httpx.Client, token: str, bob_token: str) -> None:
+    """Upload a document, wait for it to be processed, then search and ask about it."""
+    sample = b"Refunds take five business days to arrive. Shipping is free above fifty dollars."
+    uploaded = client.post(
+        f"{API}/documents",
+        files={"file": ("refunds.txt", sample, "text/plain")},
+        headers=auth(token),
+    )
+    check(
+        "documents: upload is accepted (202)",
+        uploaded.status_code == 202,
+        uploaded.text,
+    )
+    document_id = uploaded.json().get("id", "")
+    url = f"{API}/documents/{document_id}"
+
+    status = ""
+    for _ in range(45):  # real embedding providers can take a few seconds
+        status = client.get(url, headers=auth(token)).json().get("status", "")
+        if status in ("ready", "failed"):
+            break
+        time.sleep(1)
+    check(
+        "documents: processing finishes as ready",
+        status == "ready",
+        f"status was {status!r}",
+    )
+
+    found = client.post(
+        f"{API}/search", json={"query": "how long do refunds take"}, headers=auth(token)
+    )
+    hits = found.json().get("hits", [])
+    check(
+        "search: finds the uploaded document",
+        found.status_code == 200
+        and bool(hits)
+        and hits[0]["filename"] == "refunds.txt",
+        found.text,
+    )
+
+    asked = client.post(
+        f"{API}/ask",
+        json={"question": "How long do refunds take?"},
+        headers=auth(token),
+    )
+    body = asked.json()
+    check(
+        "ask: answers from the document with sources",
+        asked.status_code == 200
+        and body.get("answered") is True
+        and any(src["filename"] == "refunds.txt" for src in body.get("sources", [])),
+        asked.text,
+    )
+
+    # Bob has no documents, so he must get no answer and none of Alice's text.
+    bob_asked = client.post(
+        f"{API}/ask",
+        json={"question": "How long do refunds take?"},
+        headers=auth(bob_token),
+    )
+    bob_body = bob_asked.json()
+    check(
+        "isolation: Bob's question gets no answer and no sources",
+        bob_asked.status_code == 200
+        and bob_body.get("answered") is False
+        and bob_body.get("sources") == [],
+        bob_asked.text,
+    )
+    check(
+        "isolation: Bob cannot read Alice's document (404)",
+        client.get(url, headers=auth(bob_token)).status_code == 404,
+    )
+
+    check(
+        "documents: owner can delete it (204)",
+        client.delete(url, headers=auth(token)).status_code == 204,
     )
 
 
