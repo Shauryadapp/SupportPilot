@@ -88,3 +88,16 @@ def make_pdf(text: str) -> bytes:
         f"startxref\n{xref_start}\n%%EOF\n"
     ).encode()
     return bytes(out)
+
+
+async def upload_document(
+    client: AsyncClient, account: dict, content: str, name: str = "faq.txt"
+) -> dict:
+    """Upload a text document as the account's owner. It is already `ready` in tests."""
+    response = await client.post(
+        "/api/v1/documents",
+        files={"file": (name, content.encode(), "text/plain")},
+        headers=bearer(account["access_token"]),
+    )
+    assert response.status_code == 202, response.text
+    return response.json()
